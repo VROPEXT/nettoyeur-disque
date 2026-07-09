@@ -333,6 +333,87 @@ namespace NettoyeurDisque
         }
     }
 
+    // ---------- Boîte de confirmation avec compte à rebours anti-clic accidentel ----------
+    public class ConfirmDialog : Form
+    {
+        Button confirmButton;
+        System.Windows.Forms.Timer countdownTimer;
+        int secondsLeft = 3;
+        string confirmText;
+
+        public static bool Show(IWin32Window owner, string title, string message, string confirmLabel)
+        {
+            using (var dlg = new ConfirmDialog(title, message, confirmLabel))
+                return dlg.ShowDialog(owner) == DialogResult.Yes;
+        }
+
+        ConfirmDialog(string title, string message, string confirmLabel)
+        {
+            confirmText = confirmLabel;
+            Text = title;
+            Width = 560;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false; MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterParent;
+            BackColor = Theme.Bg; ForeColor = Theme.Text;
+            Font = new Font("Segoe UI", 9.5f);
+
+            var warn = new Label();
+            warn.Text = "⚠ DOUBLE VÉRIFICATION";
+            warn.Font = new Font("Segoe UI", 12f, FontStyle.Bold);
+            warn.ForeColor = Theme.Orange;
+            warn.AutoSize = true; warn.Left = 20; warn.Top = 18;
+
+            var body = new Label();
+            body.Text = message;
+            body.Left = 20; body.Top = 56; body.Width = 500;
+            body.AutoSize = true; body.MaximumSize = new Size(500, 0);
+            body.ForeColor = Theme.Text;
+
+            var refuse = new Button();
+            refuse.Text = "✘ Refuser";
+            refuse.Width = 150; refuse.Height = 40;
+            Theme.StyleButton(refuse, Theme.PanelLight);
+            refuse.DialogResult = DialogResult.No;
+
+            confirmButton = new Button();
+            confirmButton.Width = 240; confirmButton.Height = 40;
+            Theme.StyleButton(confirmButton, Theme.Red);
+            confirmButton.Enabled = false;
+            confirmButton.Text = confirmText + " (3)";
+            confirmButton.DialogResult = DialogResult.Yes;
+
+            Controls.Add(warn); Controls.Add(body); Controls.Add(refuse); Controls.Add(confirmButton);
+            CancelButton = refuse; // Échap = refuser
+            AcceptButton = null;   // Entrée ne confirme jamais par accident
+
+            // Position des boutons sous le texte
+            Load += delegate
+            {
+                int y = body.Bottom + 24;
+                refuse.Left = 20; refuse.Top = y;
+                confirmButton.Left = Width - confirmButton.Width - 36; confirmButton.Top = y;
+                Height = y + 100;
+            };
+
+            // Le bouton Confirmer se déverrouille après 3 secondes
+            countdownTimer = new System.Windows.Forms.Timer();
+            countdownTimer.Interval = 1000;
+            countdownTimer.Tick += delegate
+            {
+                secondsLeft--;
+                if (secondsLeft <= 0)
+                {
+                    countdownTimer.Stop();
+                    confirmButton.Text = confirmText;
+                    confirmButton.Enabled = true;
+                }
+                else confirmButton.Text = confirmText + " (" + secondsLeft + ")";
+            };
+            countdownTimer.Start();
+        }
+    }
+
     public class MainForm : Form
     {
         TabControl tabs;
@@ -647,6 +728,11 @@ namespace NettoyeurDisque
                 foreach (var fi in SafeWalker.EnumerateFiles(folder, delegate(int n) { SetStatus("Analyse : " + n.ToString("N0") + " fichiers parcourus…"); }))
                 {
                     if (fi.Length < 1048576) continue;
+                    // Sécurité : jamais de doublons dans les données d'applications —
+                    // deux copies identiques y sont souvent NÉCESSAIRES (runtimes, jeux…)
+                    string lower = fi.FullName.ToLowerInvariant();
+                    if (lower.Contains(@"\appdata\") || lower.Contains(@"\.") ||
+                        lower.Contains(@"\node_modules\") || lower.Contains(@"\packages\")) continue;
                     List<FileInfo> list;
                     if (!bySize.TryGetValue(fi.Length, out list)) { list = new List<FileInfo>(); bySize[fi.Length] = list; }
                     list.Add(fi);
@@ -1166,13 +1252,14 @@ namespace NettoyeurDisque
                 "Confirmation 1/2", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
             if (r1 != DialogResult.Yes) return;
 
-            // --- Vérification 2 ---
-            string typed = Interaction.InputBox(
-                "DOUBLE VÉRIFICATION\n\nPour lancer le nettoyage (" + Fmt.Size(total) + "), tape le mot :\n\nNETTOYER",
-                "Confirmation 2/2", "");
-            if (typed.Trim().ToUpperInvariant() != "NETTOYER")
+            // --- Vérification 2 : bouton avec compte à rebours ---
+            if (!ConfirmDialog.Show(this, "Confirmation 2/2",
+                "Dernière étape avant le nettoyage de " + Fmt.Size(total) + ".\n\n" +
+                "Les doublons et anciens téléchargements iront à la Corbeille (récupérables). " +
+                "Les fichiers temporaires et caches seront supprimés définitivement (ils se recréent tout seuls).",
+                "✨ Confirmer le nettoyage"))
             {
-                SetStatus("Nettoyage annulé (mot de confirmation incorrect).");
+                SetStatus("Nettoyage annulé.");
                 return;
             }
 
@@ -1258,14 +1345,13 @@ namespace NettoyeurDisque
                 "Confirmation 1/2", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
             if (r1 != DialogResult.Yes) return;
 
-            // --- Vérification 2 : taper SUPPRIMER ---
-            string typed = Interaction.InputBox(
-                "DOUBLE VÉRIFICATION\n\nPour confirmer la suppression de " + paths.Count +
-                " fichier(s) (" + Fmt.Size(total) + "), tape le mot :\n\nSUPPRIMER",
-                "Confirmation 2/2", "");
-            if (typed.Trim().ToUpperInvariant() != "SUPPRIMER")
+            // --- Vérification 2 : bouton avec compte à rebours ---
+            if (!ConfirmDialog.Show(this, "Confirmation 2/2",
+                "Dernière étape avant d'envoyer " + paths.Count + " fichier(s) (" + Fmt.Size(total) +
+                ") à la Corbeille.\n\nIls resteront récupérables depuis la Corbeille en cas d'erreur.",
+                "🗑 Confirmer la suppression"))
             {
-                SetStatus("Suppression annulée (mot de confirmation incorrect).");
+                SetStatus("Suppression annulée.");
                 return;
             }
 
