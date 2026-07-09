@@ -203,6 +203,49 @@ namespace NettoyeurDisque
             try { return SHEmptyRecycleBin(IntPtr.Zero, null, SHERB_NOCONFIRMATION | SHERB_NOSOUND) == 0; }
             catch { return false; }
         }
+
+        // --- Envoi à la Corbeille 100 % silencieux (aucune boîte de dialogue Windows) ---
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        struct SHFILEOPSTRUCT
+        {
+            public IntPtr hwnd;
+            public uint wFunc;
+            [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)]
+            public string pFrom;
+            [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)]
+            public string pTo;
+            public ushort fFlags;
+            [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+            public bool fAnyOperationsAborted;
+            public IntPtr hNameMappings;
+            [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)]
+            public string lpszProgressTitle;
+        }
+
+        [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        static extern int SHFileOperation(ref SHFILEOPSTRUCT lpFileOp);
+
+        const uint FO_DELETE = 3;
+        const ushort FOF_ALLOWUNDO = 0x40;        // passe par la Corbeille
+        const ushort FOF_NOCONFIRMATION = 0x10;   // pas de « Êtes-vous sûr ? »
+        const ushort FOF_SILENT = 0x4;            // pas de barre de progression
+        const ushort FOF_NOERRORUI = 0x400;       // pas de dialogue d'erreur : échec silencieux
+
+        // Envoie un fichier OU un dossier à la Corbeille sans jamais bloquer l'app.
+        // Retourne false si l'élément est verrouillé/utilisé (il sera juste ignoré).
+        public static bool SendToRecycleBin(string path)
+        {
+            try
+            {
+                var op = new SHFILEOPSTRUCT();
+                op.wFunc = FO_DELETE;
+                op.pFrom = path + "\0"; // double terminateur nul requis par l'API
+                op.fFlags = (ushort)(FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI);
+                int result = SHFileOperation(ref op);
+                return result == 0 && !op.fAnyOperationsAborted;
+            }
+            catch { return false; }
+        }
     }
 
     // ---------- Thème sombre moderne ----------
@@ -1156,14 +1199,16 @@ namespace NettoyeurDisque
                         {
                             if (cat.Kind == SmartCategory.KindEmptyDirs)
                             {
-                                Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
-                                okCount++;
+                                if (RecycleBinUtil.SendToRecycleBin(path)) okCount++;
+                                else failCount++; // dossier ouvert ailleurs : ignoré sans bloquer
                                 continue;
                             }
                             var fi = new FileInfo(path);
                             long len = fi.Length;
                             if (cat.Kind == SmartCategory.KindDuplicates || cat.ToRecycleBin)
-                                Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
+                            {
+                                if (!RecycleBinUtil.SendToRecycleBin(path)) { failCount++; continue; }
+                            }
                             else
                             {
                                 if ((fi.Attributes & FileAttributes.ReadOnly) != 0) fi.Attributes = FileAttributes.Normal;
@@ -1227,13 +1272,12 @@ namespace NettoyeurDisque
             int ok = 0, fail = 0;
             for (int i = 0; i < paths.Count; i++)
             {
-                try
+                if (RecycleBinUtil.SendToRecycleBin(paths[i]))
                 {
-                    Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(paths[i], UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
                     lv.Items.Remove(checkedItems[i]);
                     ok++;
                 }
-                catch { fail++; }
+                else fail++;
             }
             AddFreed(total);
             SetStatus("Terminé : " + ok + " fichier(s) envoyés à la Corbeille (" + Fmt.Size(total) + " libérés)" +
