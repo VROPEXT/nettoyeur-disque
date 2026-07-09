@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nettoyeur Disque — Libère des giga-octets en toute sécurité</title>
+<meta name="description" content="Application Windows gratuite qui analyse ton espace de stockage et supprime les fichiers inutiles en toute sécurité : temporaires, doublons, caches, jeux Steam. Double vérification et Corbeille.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0e0e16;
+    --bg-2: #181825;
+    --panel: #1e1e2f;
+    --panel-2: #262639;
+    --line: #2e2e45;
+    --green: #22c55e;
+    --green-dim: #16803c;
+    --violet: #8b5cf6;
+    --orange: #f97316;
+    --text: #e8eaf2;
+    --sub: #9aa3b8;
+    --radius: 18px;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Instrument Sans", sans-serif;
+    line-height: 1.6;
+    overflow-x: hidden;
+  }
+  h1, h2, h3, .display { font-family: "Bricolage Grotesque", sans-serif; }
+
+  /* --- Atmosphère : halos + grain --- */
+  .atmosphere {
+    position: fixed; inset: 0; z-index: -2; pointer-events: none;
+    background:
+      radial-gradient(900px 500px at 15% -5%, rgba(139, 92, 246, .14), transparent 60%),
+      radial-gradient(1000px 600px at 90% 10%, rgba(34, 197, 94, .10), transparent 60%),
+      radial-gradient(800px 700px at 50% 110%, rgba(139, 92, 246, .08), transparent 60%);
+  }
+  .grain {
+    position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: .35;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+  /* --- Nav --- */
+  nav {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 22px 0;
+  }
+  .logo { font-family: "Bricolage Grotesque", sans-serif; font-weight: 700; font-size: 1.15rem; letter-spacing: -.01em; text-decoration: none; color: var(--text); }
+  .logo em { font-style: normal; color: var(--green); }
+  nav .links { display: flex; gap: 28px; }
+  nav .links a { color: var(--sub); text-decoration: none; font-size: .92rem; transition: color .2s; }
+  nav .links a:hover { color: var(--text); }
+
+  /* --- Hero --- */
+  .hero { padding: 72px 0 40px; text-align: center; position: relative; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    border: 1px solid var(--line); border-radius: 999px;
+    padding: 6px 16px; font-size: .82rem; color: var(--sub);
+    background: rgba(30,30,47,.6); backdrop-filter: blur(4px);
+    animation: rise .7s .05s both;
+  }
+  .badge .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px var(--green); }
+  .hero h1 {
+    font-size: clamp(2.4rem, 6vw, 4.4rem);
+    font-weight: 750; letter-spacing: -.03em; line-height: 1.05;
+    margin: 26px auto 20px; max-width: 850px;
+    animation: rise .7s .15s both;
+  }
+  .hero h1 .free { color: var(--green); }
+  .hero h1 .safe {
+    background: linear-gradient(100deg, var(--violet), #b79bff);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .hero p.lead {
+    color: var(--sub); font-size: 1.13rem; max-width: 620px; margin: 0 auto 36px;
+    animation: rise .7s .25s both;
+  }
+  .cta-row { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; animation: rise .7s .35s both; }
+  .btn-dl {
+    display: inline-flex; align-items: center; gap: 12px;
+    background: var(--green); color: #04140a;
+    font-family: "Bricolage Grotesque", sans-serif; font-weight: 700; font-size: 1.08rem;
+    padding: 16px 32px; border-radius: 14px; text-decoration: none;
+    box-shadow: 0 8px 40px rgba(34,197,94,.35), inset 0 1px 0 rgba(255,255,255,.25);
+    transition: transform .15s, box-shadow .2s;
+  }
+  .btn-dl:hover { transform: translateY(-2px); box-shadow: 0 14px 50px rgba(34,197,94,.45), inset 0 1px 0 rgba(255,255,255,.25); }
+  .btn-dl small { display: block; font-family: "Instrument Sans", sans-serif; font-weight: 500; font-size: .72rem; opacity: .75; }
+  .btn-ghost {
+    display: inline-flex; align-items: center;
+    border: 1px solid var(--line); color: var(--text);
+    padding: 16px 26px; border-radius: 14px; text-decoration: none; font-weight: 600; font-size: .98rem;
+    background: rgba(30,30,47,.5); transition: border-color .2s, background .2s;
+  }
+  .btn-ghost:hover { border-color: var(--violet); background: rgba(139,92,246,.08); }
+  .hero .meta { margin-top: 18px; color: var(--sub); font-size: .82rem; animation: rise .7s .45s both; }
+
+  /* --- Screenshot --- */
+  .shot { margin: 64px auto 0; max-width: 980px; position: relative; animation: rise .9s .5s both; }
+  .shot::before {
+    content: ""; position: absolute; inset: -40px -60px auto;  height: 70%;
+    background: radial-gradient(60% 100% at 50% 20%, rgba(139,92,246,.22), transparent 70%);
+    z-index: -1; filter: blur(10px);
+  }
+  .shot .frame {
+    border: 1px solid var(--line); border-radius: var(--radius);
+    background: var(--bg-2); padding: 10px;
+    box-shadow: 0 40px 120px rgba(0,0,0,.6);
+    transform: perspective(1400px) rotateX(2.5deg);
+  }
+  .shot img { width: 100%; display: block; border-radius: 10px; }
+
+  /* --- Sections --- */
+  section { padding: 90px 0; }
+  .kicker {
+    font-size: .8rem; letter-spacing: .18em; text-transform: uppercase;
+    color: var(--green); font-weight: 600; margin-bottom: 14px;
+  }
+  .kicker.v { color: var(--violet); }
+  h2 { font-size: clamp(1.7rem, 3.6vw, 2.6rem); font-weight: 700; letter-spacing: -.02em; line-height: 1.15; margin-bottom: 14px; }
+  .sub { color: var(--sub); max-width: 560px; }
+
+  /* --- Features grid --- */
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 18px; margin-top: 46px; }
+  .card {
+    background: linear-gradient(170deg, var(--panel), var(--bg-2));
+    border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 28px 26px; position: relative; overflow: hidden;
+    transition: transform .2s, border-color .2s;
+  }
+  .card:hover { transform: translateY(-4px); border-color: #3d3d5c; }
+  .card .icon { font-size: 1.7rem; margin-bottom: 16px; display: block; }
+  .card h3 { font-size: 1.12rem; font-weight: 650; margin-bottom: 8px; }
+  .card p { color: var(--sub); font-size: .93rem; }
+  .card::after {
+    content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--card-accent, var(--green)), transparent);
+    opacity: 0; transition: opacity .25s;
+  }
+  .card:hover::after { opacity: 1; }
+
+  /* --- Sécurité : les 3 verrous --- */
+  .locks { margin-top: 48px; display: grid; gap: 0; position: relative; }
+  .lock {
+    display: grid; grid-template-columns: 64px 1fr; gap: 22px;
+    padding: 30px 0; border-top: 1px solid var(--line); align-items: start;
+  }
+  .lock:last-child { border-bottom: 1px solid var(--line); }
+  .lock .num {
+    font-family: "Bricolage Grotesque", sans-serif; font-weight: 800; font-size: 2rem;
+    color: transparent; -webkit-text-stroke: 1.4px var(--violet); line-height: 1;
+    padding-top: 4px;
+  }
+  .lock h3 { font-size: 1.25rem; font-weight: 650; margin-bottom: 6px; }
+  .lock p { color: var(--sub); max-width: 700px; }
+  .lock p code { background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 1px 8px; font-size: .85em; color: var(--green); }
+
+  /* --- Stats bar --- */
+  .stats {
+    display: flex; flex-wrap: wrap; gap: 16px; margin-top: 50px;
+  }
+  .stat {
+    flex: 1; min-width: 200px; text-align: center;
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 30px 18px;
+  }
+  .stat .n { font-family: "Bricolage Grotesque", sans-serif; font-size: 2.1rem; font-weight: 750; color: var(--green); letter-spacing: -.02em; }
+  .stat .l { color: var(--sub); font-size: .87rem; margin-top: 4px; }
+
+  /* --- SmartScreen note --- */
+  .note {
+    margin-top: 56px; border: 1px solid rgba(249,115,22,.35); border-radius: var(--radius);
+    background: rgba(249,115,22,.06); padding: 24px 28px; display: flex; gap: 18px; align-items: start;
+  }
+  .note .i { font-size: 1.5rem; }
+  .note p { color: var(--sub); font-size: .93rem; }
+  .note strong { color: var(--text); }
+
+  /* --- Download final --- */
+  .final { text-align: center; padding-bottom: 120px; }
+  .final .box {
+    background: linear-gradient(170deg, var(--panel), var(--bg-2));
+    border: 1px solid var(--line); border-radius: 26px;
+    padding: 70px 30px; position: relative; overflow: hidden;
+  }
+  .final .box::before {
+    content: ""; position: absolute; inset: -50%;
+    background: radial-gradient(45% 45% at 50% 55%, rgba(34,197,94,.13), transparent 70%);
+    pointer-events: none;
+  }
+  .final h2 { margin-bottom: 10px; }
+  .final .sub { margin: 0 auto 34px; }
+
+  footer {
+    border-top: 1px solid var(--line); padding: 34px 0; color: var(--sub); font-size: .85rem;
+    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+  }
+  footer a { color: var(--sub); }
+
+  @keyframes rise { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: none; } }
+
+  @media (max-width: 640px) {
+    nav .links { display: none; }
+    .lock { grid-template-columns: 44px 1fr; gap: 14px; }
+    .lock .num { font-size: 1.5rem; }
+  }
+</style>
+</head>
+<body>
+<div class="atmosphere"></div>
+<div class="grain"></div>
+
+<div class="wrap">
+  <nav>
+    <a class="logo" href="#">🧹 Nettoyeur<em>Disque</em></a>
+    <div class="links">
+      <a href="#fonctions">Fonctionnalités</a>
+      <a href="#securite">Sécurité</a>
+      <a href="#telecharger">Télécharger</a>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <span class="badge"><span class="dot"></span> Gratuit · Windows 10 / 11 · Aucune installation</span>
+    <h1>Libère des <span class="free">giga-octets</span>,<br>sans jamais rien casser.<span class="safe"> Jamais.</span></h1>
+    <p class="lead">
+      Nettoyeur Disque trouve les fichiers temporaires, les doublons, les caches et même tes jeux Steam
+      les plus lourds — et les supprime en un clic, avec double vérification et passage par la Corbeille.
+    </p>
+    <div class="cta-row">
+      <a class="btn-dl" href="NettoyeurDisque.exe" download>
+        ⬇ Télécharger pour Windows
+        <small>NettoyeurDisque.exe · ~50 Ko · portable</small>
+      </a>
+      <a class="btn-ghost" href="#securite">Pourquoi c'est sûr →</a>
+    </div>
+    <p class="meta">Aucune installation, aucune pub, aucune connexion requise. Double-clic et c'est parti.</p>
+
+    <div class="shot">
+      <div class="frame">
+        <img src="img/screenshot-app.png" alt="Capture d'écran de Nettoyeur Disque : onglet Nettoyage intelligent avec le thème sombre" loading="lazy">
+      </div>
+    </div>
+  </header>
+
+  <section id="fonctions">
+    <p class="kicker">Fonctionnalités</p>
+    <h2>Quatre outils, un seul but :<br>récupérer ton espace disque.</h2>
+    <p class="sub">Chaque outil est pensé pour trouver un maximum d'espace récupérable — et uniquement ce qui peut être supprimé sans risque.</p>
+    <div class="grid">
+      <div class="card" style="--card-accent:#22c55e">
+        <span class="icon">✨</span>
+        <h3>Nettoyage intelligent</h3>
+        <p>Analyse en un clic : fichiers temporaires (+ de 24 h), caches navigateurs, rapports de plantage, cache Windows Update, dossiers vides, anciens téléchargements. Tout est classé par espace récupérable.</p>
+      </div>
+      <div class="card" style="--card-accent:#8b5cf6">
+        <span class="icon">🐘</span>
+        <h3>Gros fichiers</h3>
+        <p>Scan complet du disque et top 300 des fichiers les plus volumineux, du plus gros au plus petit. Tu vois enfin où passent tes giga-octets.</p>
+      </div>
+      <div class="card" style="--card-accent:#f97316">
+        <span class="icon">👯</span>
+        <h3>Doublons &amp; triplons</h3>
+        <p>Détection par empreinte SHA-256 du contenu réel — pas juste le nom. Les copies redondantes sont pré-cochées, l'originale est toujours gardée.</p>
+      </div>
+      <div class="card" style="--card-accent:#38bdf8">
+        <span class="icon">🎮</span>
+        <h3>Jeux Steam</h3>
+        <p>Toutes tes bibliothèques Steam détectées, chaque jeu avec sa taille réelle. La désinstallation passe par Steam : propre et réinstallable à tout moment.</p>
+      </div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="n">2 clics</div><div class="l">entre l'analyse et le nettoyage</div></div>
+      <div class="stat"><div class="n">3 verrous</div><div class="l">de sécurité avant toute suppression</div></div>
+      <div class="stat"><div class="n">0 pub</div><div class="l">aucun compte, aucune connexion, open source</div></div>
+    </div>
+  </section>
+
+  <section id="securite">
+    <p class="kicker v">Sécurité</p>
+    <h2>Conçu pour que l'erreur<br>soit impossible.</h2>
+    <p class="sub">Un nettoyeur de disque ne doit jamais te faire perdre un fichier important. Trois verrous s'en assurent, à chaque suppression.</p>
+    <div class="locks">
+      <div class="lock">
+        <div class="num">01</div>
+        <div>
+          <h3>Les fichiers importants sont invisibles</h3>
+          <p><code>C:\Windows</code>, les fichiers de démarrage, tout fichier avec l'attribut Système, WindowsApps, AppData\Microsoft… ne sont <strong>jamais affichés ni scannés</strong>. Impossible de supprimer ce qu'on ne voit pas. Les doublons ne sont cherchés que dans tes dossiers personnels — jamais dans les programmes.</p>
+        </div>
+      </div>
+      <div class="lock">
+        <div class="num">02</div>
+        <div>
+          <h3>Double vérification anti-clic accidentel</h3>
+          <p>D'abord un récapitulatif complet de ce qui va être supprimé et de l'espace libéré. Ensuite, il faut <strong>taper le mot <code>SUPPRIMER</code></strong> (ou <code>NETTOYER</code>) au clavier. Un clic malheureux ne supprime jamais rien.</p>
+        </div>
+      </div>
+      <div class="lock">
+        <div class="num">03</div>
+        <div>
+          <h3>La Corbeille comme filet final</h3>
+          <p>Tes fichiers (gros fichiers, doublons, anciens téléchargements, dossiers vides) partent à la <strong>Corbeille, pas dans le néant</strong>. Même après les deux confirmations, tu peux tout récupérer. Seuls les temporaires et caches — qui se recréent tout seuls — sont supprimés directement.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="note">
+      <div class="i">🛡</div>
+      <p><strong>Windows SmartScreen peut afficher un avertissement au premier lancement</strong> — c'est normal pour toute application indépendante non signée numériquement (la signature coûte plusieurs centaines d'euros par an). Clique sur <strong>« Informations complémentaires »</strong> puis <strong>« Exécuter quand même »</strong>. Le code source complet est visible sur GitHub : tu peux vérifier exactement ce que fait l'application, ou même la recompiler toi-même avec le compilateur intégré à Windows.</p>
+    </div>
+  </section>
+
+  <section id="telecharger" class="final">
+    <div class="box">
+      <p class="kicker">Télécharger</p>
+      <h2>Ton disque va respirer.</h2>
+      <p class="sub">Un seul fichier, aucune installation. Compatible Windows 10 et 11.</p>
+      <a class="btn-dl" href="NettoyeurDisque.exe" download>
+        ⬇ Télécharger Nettoyeur Disque
+        <small>Version 2.0 · gratuit · portable</small>
+      </a>
+    </div>
+  </section>
+
+  <footer>
+    <span>© 2026 Nettoyeur Disque — fait avec 🧹 pour libérer de l'espace.</span>
+    <span><a href="https://github.com/VROPEXT/nettoyeur-disque" id="gh-link">Code source sur GitHub</a></span>
+  </footer>
+</div>
+</body>
+</html>

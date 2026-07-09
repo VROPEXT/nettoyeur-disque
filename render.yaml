@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: nettoyeur-disque
+    runtime: static
+    buildCommand: ""
+    staticPublishPath: site
+    headers:
+      - path: /NettoyeurDisque.exe
+        name: Content-Disposition
+        value: attachment; filename=NettoyeurDisque.exe
