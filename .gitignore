@@ -1,3 +1,7 @@
 build/node_modules/
 build/package-lock.json
 *.suo
+
+.claude/
+CLAUDE.md
+AGENTS.md
